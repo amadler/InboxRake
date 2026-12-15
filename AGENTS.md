@@ -22,7 +22,7 @@ This file provides guidance to agents when working with code in this repository.
 
 ## Commands
 
-There are **no package.json scripts**. Use batch files instead:
+Run `npm test` before and after refactoring. See [regression tests](tests/README.md) for setup and scope. Keep testing separate from deployment.
 
 | Action | Command |
 |--------|---------|
@@ -32,8 +32,7 @@ There are **no package.json scripts**. Use batch files instead:
 
 ## Missing Infrastructure
 
-- No test files, test runner, or testing framework
 - No linting, formatting, or type checking
 - No CI/CD configuration
-- Single npm dependency: [`@google/clasp`](package.json:6) 3.4.1
+- Runtime dependency: `@google/clasp` 3.4.1. Browser tests use `@playwright/test`.
 - Node.js >= 20 required
