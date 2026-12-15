@@ -1,0 +1,1 @@
+Projekt przeniesiony na Dysk Google: G:\Mój dysk\coding\automatyzacjeAI\mail-cleaner

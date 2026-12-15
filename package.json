@@ -1,0 +1,7 @@
+{
+  "name": "porzadek-gmail-installer",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {"node": ">=20"},
+  "dependencies": {"@google/clasp": "3.4.1"}
+}
