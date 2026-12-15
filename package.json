@@ -3,5 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "engines": {"node": ">=20"},
-  "dependencies": {"@google/clasp": "3.4.1"}
+  "scripts": {
+    "test": "npm run test:server && npm run test:ui",
+    "test:server": "node --test",
+    "test:ui": "playwright test"
+  },
+  "dependencies": {"@google/clasp": "3.4.1"},
+  "devDependencies": {"@playwright/test": "1.66.0"}
 }
