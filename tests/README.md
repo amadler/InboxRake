@@ -1,5 +1,12 @@
 # Testy regresyjne InboxRake
 
+[Historyjki i reguły biznesowe](../docs/logika-biznesowa.md) opisują oczekiwane wyniki.
+Identyfikator na początku nazwy testu odpowiada jednemu wierszowi w dokumencie.
+Przy zmianie reguły aktualizuj przykład i test w tym samym PR. Zachowaj istniejące identyfikatory.
+
+Aby obejrzeć scenariusz, uruchom `npm run test:ui -- --ui` i wpisz np. `OCH-04` w filtrze.
+Pojedynczy test serwera uruchomisz poleceniem `node --test --test-name-pattern=OCH-02`.
+
 Uruchom w katalogu głównym projektu na Node.js 20 lub nowszym.
 
 ```sh

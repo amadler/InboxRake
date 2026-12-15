@@ -18,7 +18,7 @@ function preview(app, id = 'a') {
   return app.prepareUnsubscribe(candidate.token);
 }
 
-test('discovery ignores unrelated and trashed messages and groups by list identity', () => {
+test('SUB-01 Skanowanie rozpoznaje wydania tej samej listy i pomija Kosz', () => {
   const removed = newsletter('c');
   removed.labelIds = ['TRASH'];
   const { app, writes } = mailbox([newsletter('a'), newsletter('b', '<' + endpoint + '>'), removed, message('d', { date: 1500 })]);
@@ -30,7 +30,7 @@ test('discovery ignores unrelated and trashed messages and groups by list identi
   assert.deepEqual(writes, []);
 });
 
-test('preview does not send, and two pending jobs for one list can only send once', () => {
+test('SUB-02 Dwa podglądy jednej listy pozwalają wysłać tylko jedną prośbę', () => {
   const { app, writes } = mailbox([newsletter('a'), newsletter('b')]);
   const first = preview(app);
   const second = preview(app, 'b');
@@ -51,7 +51,7 @@ test('preview does not send, and two pending jobs for one list can only send onc
   assert.equal(prior.token, undefined);
 });
 
-test('ambiguous instructions require manual action and an expired preview cannot run', () => {
+test('SUB-03 Niejednoznaczna instrukcja wymaga ręcznego działania, wygasły podgląd traci ważność', () => {
   const { app, cache, writes } = mailbox([newsletter('a', mailto + ', <mailto:other@example.org>')]);
   assert.deepEqual(structuredClone(preview(app)), { method: 'manual' });
   const [candidate] = app.unsubscribeCandidates(['a']).candidates;
@@ -60,7 +60,7 @@ test('ambiguous instructions require manual action and an expired preview cannot
   assert.deepEqual(writes, []);
 });
 
-test('uncertain Gmail delivery is recorded and never retried automatically', () => {
+test('SUB-04 Niepewny wynik wysyłki blokuje kolejną próbę', () => {
   const { app, users } = mailbox([newsletter('a')]);
   let attempts = 0;
   users.Messages.send = () => { attempts++; throw new Error('timeout'); };
@@ -105,7 +105,7 @@ function signedNewsletter({ alterBody = false } = {}) {
   return { app, writes };
 }
 
-test('a signed list enables one-click POST only after confirmation', () => {
+test('SUB-05 Zweryfikowana lista otrzymuje jedno żądanie po zatwierdzeniu', () => {
   const { app, writes } = signedNewsletter();
   const plan = preview(app);
   assert.equal(plan.method, 'one-click');
@@ -120,7 +120,7 @@ test('a signed list enables one-click POST only after confirmation', () => {
   assert.equal(writes[0].validateHttpsCertificates, true);
 });
 
-test('a changed body invalidates the signed one-click option', () => {
+test('SUB-06 Zmieniona treść wyklucza wypisanie jednym kliknięciem', () => {
   const { app, writes } = signedNewsletter({ alterBody: true });
   const plan = preview(app);
   assert.equal(plan.method, 'mailto');

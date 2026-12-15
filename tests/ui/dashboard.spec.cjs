@@ -31,7 +31,7 @@ async function openDashboard(page, app) {
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
 }
 
-test('protected trash needs confirmation and persists after reload', async ({ page }) => {
+test('OCH-04 Faktura znika po właściwym potwierdzeniu i nie wraca po przeładowaniu', async ({ page }) => {
   const { app, writes, users } = mailbox([message('a', { subject: 'Faktura' })]);
   await openDashboard(page, app);
   await page.getByText('anna@example.org', { exact: true }).click();
@@ -56,7 +56,7 @@ test('protected trash needs confirmation and persists after reload', async ({ pa
   await expect(page.locator('#status')).toBeHidden();
 });
 
-test('partial failure leaves the remaining mail visible and blocks a blind retry', async ({ page }) => {
+test('AKC-04 Po częściowym błędzie widzę pozostałą pocztę i muszę odświeżyć widok', async ({ page }) => {
   const { app, users, writes } = mailbox([message('a'), message('b')]);
   const trash = users.Messages.trash;
   users.Messages.trash = (user, id) => {
@@ -73,7 +73,7 @@ test('partial failure leaves the remaining mail visible and blocks a blind retry
   expect(writes).toHaveLength(1);
 });
 
-test('history changes are staged until the reviewer accepts the new view', async ({ page }) => {
+test('SYN-03 Dopiero „Pokaż zmiany” aktualizuje przeglądaną listę', async ({ page }) => {
   const { app, mail, users } = mailbox([message('a')]);
   await openDashboard(page, app);
   const old = page.getByText('anna@example.org', { exact: true });
@@ -95,7 +95,7 @@ test('history changes are staged until the reviewer accepts the new view', async
   await expect(added).toBeVisible();
 });
 
-test('dashboard and server agree on protection and category precedence', async ({ page }) => {
+test('OCH-01 Panel i serwer stosują te same priorytety ochrony i klasyfikacji', async ({ page }) => {
   const { app } = mailbox();
   await openDashboard(page, app);
   const cases = [
@@ -114,7 +114,7 @@ test('dashboard and server agree on protection and category precedence', async (
   }
 });
 
-test('Warsaw date filters include an entire day across both DST transitions', async ({ page }) => {
+test('POC-04 Zakres dat obejmuje pełną dobę także przy zmianie czasu w Warszawie', async ({ page }) => {
   await openDashboard(page, mailbox().app);
   for (const [date, start, hours] of [
     ['2025-03-30', '2025-03-29T23:00:00Z', 23],
@@ -126,7 +126,7 @@ test('Warsaw date filters include an entire day across both DST transitions', as
   }
 });
 
-test('cancel leaves mail untouched, confirmed Triage moves it to the separate view', async ({ page }) => {
+test('TRI-02 Anulowanie zachowuje pocztę, zatwierdzenie przenosi ją do Triage', async ({ page }) => {
   const { app, writes, labels } = mailbox([message('a')]);
   await openDashboard(page, app);
   const sender = page.getByText('anna@example.org', { exact: true });

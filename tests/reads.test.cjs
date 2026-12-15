@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mailbox, message } = require('./gas.cjs');
 
-test('mail and Triage pages respect exact date boundaries, cursor and excluded folders', () => {
+test('POC-01 Poczta i Triage zachowują granice okresu i rozdział folderów', () => {
   const { app, users, labels } = mailbox([
     message('a', { date: 9999 }), message('b', { date: 10000 }),
     message('c', { date: 19999 }), message('d', { date: 20000 }),
@@ -24,7 +24,7 @@ test('mail and Triage pages respect exact date boundaries, cursor and excluded f
   assert.deepEqual(Array.from(triage.items, row => row.id), ['e']);
 });
 
-test('sender lookup matches the normalized address and preserves message metadata', () => {
+test('POC-02 Historia nadawcy uwzględnia dokładny adres i szczegóły wiadomości', () => {
   const { app } = mailbox([
     message('a', {
       from: '"Ewa" <EWA+news@Example.ORG>', subject: '', date: 10000,
@@ -41,7 +41,7 @@ test('sender lookup matches the normalized address and preserves message metadat
   assert.throws(() => app.readSenderPage('bad address'), /adres/);
 });
 
-test('attachment search applies size and folder constraints and returns only IDs', () => {
+test('POC-03 Wyszukiwanie załączników uwzględnia próg rozmiaru i folder', () => {
   const { app, users } = mailbox();
   users.Messages.list = (user, options) => {
     assert.match(options.q, / label:Triage has:attachment larger:5M/);
@@ -54,7 +54,7 @@ test('attachment search applies size and folder constraints and returns only IDs
   assert.throws(() => app.readPage(2000, 2000), /okres/);
 });
 
-test('history merges events, deduplicates IDs and separates vanished messages', () => {
+test('SYN-01 Synchronizacja łączy zdarzenia i wskazuje zniknięte wiadomości', () => {
   const { app, users } = mailbox([message('a'), message('b', { labels: ['TRASH'] })]);
   const event = id => ({ message: { id } });
   users.History.list = (user, options) => {
@@ -76,7 +76,7 @@ test('history merges events, deduplicates IDs and separates vanished messages', 
   assert.throws(() => app.readChanged(Array(26).fill('a')), /lista/);
 });
 
-test('only missing history triggers a rebuild, transient failures propagate and unlock', () => {
+test('SYN-02 Brak historii wymaga odbudowy kopii, przekroczenie limitu zwalnia blokadę', () => {
   const { app, users, lock } = mailbox();
   users.History.list = () => { throw new Error('404'); };
   assert.equal(app.changeHistory('10').expired, true);
