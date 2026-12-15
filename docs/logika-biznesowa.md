@@ -4,6 +4,8 @@ InboxRake pomaga właścicielowi skrzynki przejrzeć pocztę, odłożyć wiadomo
 przenieść wybrane pozycje do Kosza i wypisać się z list. Decyzję podejmuje użytkownik.
 Kategoria „Do kosza?” to sugestia. Przeniesienie do Kosza nie usuwa wiadomości trwale.
 
+[Pełny katalog reguł i luk w testach](reguly.md) · [Uruchamianie smoke](../tests/README.md)
+
 Poniższe historyjki opisują zachowanie objęte [testami regresyjnymi](../tests/README.md).
 Każdy wiersz to przykład. Kod z pierwszej kolumny można wpisać w wyszukiwarce Playwright
 lub znaleźć w podlinkowanym pliku testów. Wiersze opisują wybrane przypadki, a nie wszystkie
@@ -23,6 +25,9 @@ Poczta i Triage mają osobne widoki. Oba pomijają wiadomości wysłane, szkice,
 | [POC-02](../tests/reads.test.cjs) | Ewa pisze z adresów ewa i EWA+news w tej samej domenie | Szukam adresu ewa+news | Dostaję tylko pocztę z tym przyrostkiem. Wielkość liter nie ma znaczenia. Brak tematu widzę jako „(bez tematu)”. |
 | [POC-03](../tests/reads.test.cjs) | Wybieram Triage i próg 5 MB | Szukam dużych wiadomości | Aplikacja pyta Gmail o wiadomości z załącznikiem większe niż 5 MB w Triage. Odrzuca nieobsługiwany próg 3 MB. |
 | [POC-04](../tests/ui/dashboard.spec.cjs) | W Warszawie zmienia się czas | Wybieram tylko 30 marca lub 26 października 2025 | Zakres obejmuje pełną dobę lokalną, odpowiednio 23 lub 25 godzin. |
+| [POC-05](../tests/ui/dashboard.spec.cjs) | Anna pisała w dwóch dniach | Wybieram jeden dzień, filtruję pocztę i rozwijam historię | Widzę link do właściwego wątku Gmail. Mogę wyświetlić obie wiadomości i wrócić do jednej. |
+| [POC-06](../tests/ui/dashboard.spec.cjs) | Gmail zwraca jednego z dwóch nadawców dla progu 5 MB | Włączam filtr załączników | Widzę tylko tego nadawcę i sortowanie według rozmiaru wiadomości. Wyłączenie filtra przywraca obu. |
+| [POC-07](../tests/ui/dashboard.spec.cjs) | Mam zwykłą wiadomość i alert o błędzie | Sortuję alfabetycznie, otwieram nadawców w trybie pojedynczym i wybieram kandydatów | Drugi panel zamyka pierwszy. W wynikach pozostaje alert. |
 
 ## 2. Chronię ważną korespondencję
 
@@ -63,6 +68,9 @@ Jako użytkownik chcę wiedzieć, które wiadomości rzeczywiście zmieniono,
 | [AKC-03](../tests/changes.test.cjs) | Gmail przyjął pierwszą z trzech wiadomości | Druga próba kończy się błędem | Aplikacja zgłasza pierwszy sukces, zatrzymuje partię i nie próbuje przenieść trzeciej wiadomości. |
 | [AKC-04](../tests/ui/dashboard.spec.cjs) | Udało się przenieść jedną z dwóch wiadomości | Panel odbiera błąd drugiej | Widzę wynik „1 z 2” i pozostałą wiadomość. Przed kolejną próbą muszę odświeżyć widok. |
 | [AKC-05](../tests/changes.test.cjs) | Trwa inna operacja lub zabrakło budżetu zapytań | Zlecam zmianę | Aplikacja podaje czas oczekiwania. Po odzyskaniu dostępności ponowione żądanie wykonuje zmianę raz. |
+| [AKC-06](../tests/ui/dashboard.spec.cjs) | Zwykła grupa ma 41 wiadomości | Potwierdzam Kosz dla całej grupy | Panel wysyła partie 40 i 1, a wynik uwzględnia wszystkie pozycje dokładnie raz. |
+| [AKC-07](../tests/ui/dashboard.spec.cjs) | Z dwóch wiadomości zaznaczam jedną | Potwierdzam Triage | Tylko zaznaczona wiadomość zostaje odłożona. Druga pozostaje w Poczcie. |
+| [AKC-08](../tests/ui/dashboard.spec.cjs) | Zaznaczam pocztę Anny | Filtruję po Bobie i otwieram zbiorczy Kosz | Podgląd nadal pokazuje Annę. Anulowanie pozostawia pocztę bez zmian. |
 
 ## 5. Aktualizuję pocztę bez utraty miejsca w przeglądzie
 
@@ -74,6 +82,7 @@ Jako osoba przeglądająca listę chcę zdecydować, kiedy pokazać pobrane zmia
 | [SYN-01](../tests/reads.test.cjs) | Historia zawiera kilka zdarzeń dla tej samej wiadomości | Aplikacja pobiera aktualny stan | Każdy identyfikator występuje raz. Zniknięte pozycje i wiadomości w Koszu trafiają na listę do usunięcia z lokalnego widoku. |
 | [SYN-02](../tests/reads.test.cjs) | Gmail nie może zwrócić historii | Aplikacja sprawdza powód | Brak historii sygnalizuje potrzebę odbudowy kopii. Błąd limitu pozostaje błędem i zwalnia blokadę. |
 | [SYN-03](../tests/ui/dashboard.spec.cjs) | Widzę pocztę Anny. W Gmailu znika ona i pojawia się poczta Boba | Odświeżam listę | Nadal widzę Annę. Dopiero po kliknięciu „Pokaż zmiany” widzę Boba zamiast Anny. |
+| [SYN-04](../tests/ui/dashboard.spec.cjs) | Mam kopię poczty w przeglądarce | Potwierdzam czyszczenie i przeładowuję stronę | Pobieranie pozostaje wstrzymane do kliknięcia „Pobierz dane”. Gmail pozostaje bez zmian. |
 
 ## 6. Wypisuję się z listy tylko raz
 
@@ -93,6 +102,19 @@ zakończenia subskrypcji.
 | [SUB-04](../tests/subscriptions.test.cjs) | Podczas wysyłki e-maila upływa czas oczekiwania | Zatwierdzam drugi przygotowany podgląd | Wynik pozostaje niepewny. Aplikacja blokuje drugą wysyłkę. |
 | [SUB-05](../tests/subscriptions.test.cjs) | Podpis DKIM potwierdza treść i wymagane nagłówki, a adres przechodzi weryfikację | Zatwierdzam wypisanie jednym kliknięciem | Aplikacja wysyła jedno żądanie HTTPS bez podążania za przekierowaniami. |
 | [SUB-06](../tests/subscriptions.test.cjs) | Treść zmieniła się po podpisaniu, a lista podaje też właściwy adres e-mail | Otwieram podgląd | Widzę opcję e-mail zamiast wypisania jednym kliknięciem. Nic jeszcze nie wysłano. |
+| [SUB-07](../tests/ui/dashboard.spec.cjs) | Katalog zawiera dwa wydania biuletynu | Oglądam odbiorcę, a potem potwierdzam wypisanie | Wychodzi jeden e-mail i ponowne potwierdzenie jest niedostępne. |
+| [SUB-08](../tests/subscriptions.test.cjs) | Podgląd przeszedł weryfikację, ale DNS przestał odpowiadać | Potwierdzam wysyłkę | Prośba nie wychodzi. Po przywróceniu DNS mogę przygotować nowy podgląd. |
+| [SUB-09](../tests/ui/dashboard.spec.cjs) | Dwie starsze listy nie podają instrukcji wypisania | Skanuję starsze promocje i pozostałą pocztę | Widzę obie listy z linkami do Gmaila bez możliwości automatycznej wysyłki. |
+
+## 7. Zachowuję prywatny dostęp do panelu
+
+Jako właściciel chcę wracać pod ten sam adres po aktualizacji i mieć pewność,
+że instalator odrzuci konfigurację publiczną.
+
+| Test | Dane | Gdy | Wtedy |
+|---|---|---|---|
+| [INS-01](../tests/deployment.test.cjs) | Potwierdzam instalację na fikcyjnym koncie | Ponownie uruchamiam instalator i aktualizuję kod | Instalator zwraca zapisany adres, a aktualizator wskazuje to samo prywatne wdrożenie. |
+| [INS-02](../tests/deployment.test.cjs) | Manifest dopuszcza dostęp publiczny | Uruchamiam instalator | Instalacja kończy się przed wywołaniem narzędzia Google. |
 
 ## Granice specyfikacji
 

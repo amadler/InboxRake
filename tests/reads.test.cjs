@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mailbox, message } = require('./gas.cjs');
 
-test('POC-01 Poczta i Triage zachowują granice okresu i rozdział folderów', () => {
+test('POC-01 @smoke Poczta i Triage zachowują granice okresu i rozdział folderów', () => {
   const { app, users, labels } = mailbox([
     message('a', { date: 9999 }), message('b', { date: 10000 }),
     message('c', { date: 19999 }), message('d', { date: 20000 }),

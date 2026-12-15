@@ -6,8 +6,8 @@ const entry = (id, extra) => ({ id, sender: 'anna@example.org', group: 'Pozosta�
 const protectedGroup = 'Chronione i oznaczone gwiazdką';
 
 for (const [action, word, wrong, scenario] of [
-  ['trash', 'delete', 'triage', 'OCH-02 Kosz wymaga zgody i słowa delete dla chronionej poczty'],
-  ['triage', 'triage', 'delete', 'OCH-03 Triage wymaga zgody i słowa triage dla chronionej poczty'],
+  ['trash', 'delete', 'triage', 'OCH-02 @smoke Kosz wymaga zgody i słowa delete dla chronionej poczty'],
+  ['triage', 'triage', 'delete', 'OCH-03 @smoke Triage wymaga zgody i słowa triage dla chronionej poczty'],
 ]) {
   test(scenario, () => {
     const { app, writes, labels } = mailbox([
@@ -26,7 +26,7 @@ for (const [action, word, wrong, scenario] of [
   });
 }
 
-test('AKC-01 Nieprawidłowa partia nie zmienia poczty', () => {
+test('AKC-01 @smoke Nieprawidłowa partia nie zmienia poczty', () => {
   const { app, writes } = mailbox([message('a')]);
   for (const rows of [[], [null], [entry('a!')], Array(41).fill(entry('a'))]) {
     assert.throws(() => app.changeSelection('trash', rows), /Niepoprawna/);
@@ -35,7 +35,7 @@ test('AKC-01 Nieprawidłowa partia nie zmienia poczty', () => {
   assert.deepEqual(writes, []);
 });
 
-test('AKC-02 Kosz pomija duplikaty oraz nieaktualne i niedostępne pozycje', () => {
+test('AKC-02 @smoke Kosz pomija duplikaty oraz nieaktualne i niedostępne pozycje', () => {
   const { app, writes } = mailbox([
     message('a'), message('b', { from: 'bob@example.org' }),
     message('c', { labels: ['CATEGORY_PROMOTIONS'] }), message('d', { subject: 'New login' }),
@@ -79,7 +79,7 @@ test('AKC-03 Błąd zatrzymuje partię i zachowuje wynik wykonanych zmian', () =
   assert.equal(lock.held, false);
 });
 
-test('AKC-05 Zajęta blokada lub wyczerpany budżet odracza zapis', () => {
+test('AKC-05 @smoke Zajęta blokada lub wyczerpany budżet odracza zapis', () => {
   const { app, lock, writes } = mailbox([message('a')]);
   let now = 100000;
   app.Date = { now: () => now };

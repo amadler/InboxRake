@@ -5,6 +5,8 @@
   "engines": {"node": ">=20"},
   "scripts": {
     "test": "npm run test:server && npm run test:ui",
+    "test:smoke": "node --test --test-name-pattern=@smoke && npm run test:smoke:ui",
+    "test:smoke:ui": "playwright test --grep @smoke",
     "test:server": "node --test",
     "test:ui": "playwright test"
   },

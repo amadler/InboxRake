@@ -19,9 +19,31 @@ Instalację przeglądarki można pominąć, gdy istnieje `/usr/bin/chromium` lub
 `CHROMIUM_PATH` wskazuje plik wykonywalny Chromium. W środowisku Codex z zainstalowanymi
 zależnościami wystarczy `npm test`.
 
+## Smoke przed zmianą i po niej
+
+```sh
+npm run test:smoke
+```
+
+Oznaczenie `@smoke` w nazwie wybiera z pełnej regresji po jednym lub więcej przykładów
+każdej głównej ścieżki oraz najważniejsze zabezpieczenia. Obejmuje instalację i aktualizację,
+wyszukiwanie, historię, załączniki, Kosz, Triage, synchronizację, czyszczenie kopii,
+skanowanie list i wypisanie przez HTTPS lub e-mail oraz obsługę ręczną.
+[Katalog reguł](../docs/reguly.md) wskazuje pokrycie i pozostałe luki.
+
+- `npm run test:smoke:ui -- --ui` otwiera interaktywny widok Playwright z filtrem smoke.
+- `npm run test:smoke:ui -- --headed` pokazuje przebieg w przeglądarce.
+- `node --test --test-name-pattern=@smoke` uruchamia tylko część Node.js.
+- `npm test` wykonuje całą regresję, w tym smoke. Uruchom ją przed scaleniem.
+
+Nową główną ścieżkę oznacz `@smoke` po identyfikatorze testu. Dodatkowe warianty
+graniczne zostaw w pełnej regresji. Aktualizuj katalog i historyjki w tej samej zmianie.
+
+## Pełna regresja
+
 | Polecenie | Zakres |
 | --- | --- |
-| `npm run test:server` | Node.js uruchamia główny plik `PorzadekGmail.gs` w osobnym kontekście dla każdego scenariusza. Przeglądarka jest zbędna. |
+| `npm run test:server` | Node.js sprawdza instalację i aktualizację w katalogu tymczasowym z atrapą clasp oraz uruchamia główny plik `PorzadekGmail.gs` w osobnym kontekście dla każdego scenariusza. Przeglądarka jest zbędna. |
 | `npm run test:ui` | Playwright otwiera panel wygenerowany przez `page_()` w Chromium. Przeglądarka korzysta z prawdziwego IndexedDB i wywołuje funkcje serwera przez lokalny zamiennik `google.script.run`. |
 | `npm test` | Oba zestawy po kolei. Błąd testu serwera zatrzymuje wykonanie przed uruchomieniem Chromium. |
 

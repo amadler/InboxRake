@@ -30,7 +30,7 @@ test('SUB-01 Skanowanie rozpoznaje wydania tej samej listy i pomija Kosz', () =>
   assert.deepEqual(writes, []);
 });
 
-test('SUB-02 Dwa podglądy jednej listy pozwalają wysłać tylko jedną prośbę', () => {
+test('SUB-02 @smoke Dwa podglądy jednej listy pozwalają wysłać tylko jedną prośbę', () => {
   const { app, writes } = mailbox([newsletter('a'), newsletter('b')]);
   const first = preview(app);
   const second = preview(app, 'b');
@@ -51,7 +51,7 @@ test('SUB-02 Dwa podglądy jednej listy pozwalają wysłać tylko jedną prośb�
   assert.equal(prior.token, undefined);
 });
 
-test('SUB-03 Niejednoznaczna instrukcja wymaga ręcznego działania, wygasły podgląd traci ważność', () => {
+test('SUB-03 @smoke Niejednoznaczna instrukcja wymaga ręcznego działania, wygasły podgląd traci ważność', () => {
   const { app, cache, writes } = mailbox([newsletter('a', mailto + ', <mailto:other@example.org>')]);
   assert.deepEqual(structuredClone(preview(app)), { method: 'manual' });
   const [candidate] = app.unsubscribeCandidates(['a']).candidates;
@@ -60,7 +60,7 @@ test('SUB-03 Niejednoznaczna instrukcja wymaga ręcznego działania, wygasły po
   assert.deepEqual(writes, []);
 });
 
-test('SUB-04 Niepewny wynik wysyłki blokuje kolejną próbę', () => {
+test('SUB-04 @smoke Niepewny wynik wysyłki blokuje kolejną próbę', () => {
   const { app, users } = mailbox([newsletter('a')]);
   let attempts = 0;
   users.Messages.send = () => { attempts++; throw new Error('timeout'); };
@@ -105,7 +105,7 @@ function signedNewsletter({ alterBody = false } = {}) {
   return { app, writes };
 }
 
-test('SUB-05 Zweryfikowana lista otrzymuje jedno żądanie po zatwierdzeniu', () => {
+test('SUB-05 @smoke Zweryfikowana lista otrzymuje jedno żądanie po zatwierdzeniu', () => {
   const { app, writes } = signedNewsletter();
   const plan = preview(app);
   assert.equal(plan.method, 'one-click');
@@ -120,10 +120,23 @@ test('SUB-05 Zweryfikowana lista otrzymuje jedno żądanie po zatwierdzeniu', ()
   assert.equal(writes[0].validateHttpsCertificates, true);
 });
 
-test('SUB-06 Zmieniona treść wyklucza wypisanie jednym kliknięciem', () => {
+test('SUB-06 @smoke Zmieniona treść wyklucza wypisanie jednym kliknięciem', () => {
   const { app, writes } = signedNewsletter({ alterBody: true });
   const plan = preview(app);
   assert.equal(plan.method, 'mailto');
   assert.equal(plan.destination, 'stop@example.org');
   assert.deepEqual(writes, []);
+});
+
+test('SUB-08 @smoke Brak potwierdzenia adresu przed wysyłką zatrzymuje żądanie HTTPS', () => {
+  const { app, writes } = signedNewsletter();
+  const plan = preview(app);
+  assert.equal(plan.method, 'one-click');
+  const fetch = app.UrlFetchApp.fetch;
+  app.UrlFetchApp.fetch = (url, options) => url.startsWith('https://dns.google/')
+    ? { getResponseCode: () => 503 } : fetch(url, options);
+  assert.equal(app.executeUnsubscribe(plan.job).status, 'error');
+  assert.deepEqual(writes, []);
+  app.UrlFetchApp.fetch = fetch;
+  assert.equal(preview(app).method, 'one-click');
 });
