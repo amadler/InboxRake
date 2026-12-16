@@ -2,7 +2,7 @@
 // Wdróż jako aplikację internetową z dostępem tylko dla siebie.
 function doGet() {
   return HtmlService.createHtmlOutput(page_(PropertiesService.getUserProperties().getProperty('mailboxAccount') || ''))
-    .setTitle('Porządek w mailach')
+    .setTitle('InboxRake')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -802,11 +802,11 @@ function page_(account) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Porządek w mailach</title>
+<title>InboxRake</title>
 <style>:root{color-scheme:light;--ink:#162938;--muted:#516475;--line:#dce4ea;--page:#f4f7fa;--accent:#00645a;--accent-dark:#00463f;--white:#fff;--red:#9e3037;font:16px/1.45 Inter,system-ui,sans-serif}
 *{box-sizing:border-box} [hidden]{display:none!important}
 body{margin:0;background:var(--page);color:var(--ink)} 
-header{height:70px;background:#122737;color:white;display:flex;align-items:center;justify-content:space-between;padding:0 max(24px,calc((100vw - 1110px)/2));gap:12px}
+header{height:70px;background:#781F38;color:white;display:flex;align-items:center;justify-content:space-between;padding:0 max(24px,calc((100vw - 1110px)/2));gap:12px}
 .brand{display:flex;align-items:center;gap:12px;font-weight:720;white-space:nowrap}.brand-mark{display:grid;place-items:center;width:37px;height:37px;background:#194b50;color:#a4ece1;border-radius:10px;font-size:23px}
 main{max-width:1160px;margin:auto;padding:42px 24px}.heading,.dialog-title{display:flex;justify-content:space-between;align-items:center;gap:18px}.heading{margin-bottom:25px}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.04em;line-height:1.1}h2{font-size:21px}h3{font-size:16px}p{color:var(--muted);margin-top:8px}
 button,.button,select,input{font:inherit}button,.button{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:41px;border:1px solid transparent;border-radius:8px;padding:8px 13px;background:var(--accent);color:white;text-decoration:none;font-weight:650;font-size:14px;cursor:pointer;white-space:nowrap}button:hover,.button:hover{background:var(--accent-dark)}button:disabled{opacity:.55;cursor:wait}.secondary{background:white;color:var(--ink);border-color:var(--line)}.secondary:hover{background:#eef3f7;color:var(--ink)}.danger{background:var(--red)}.danger:hover{background:#7a2129}.icon{min-width:40px;font-size:21px;padding:3px}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}a{color:var(--accent)}:focus-visible{outline:3px solid #387db5;outline-offset:3px}
@@ -873,7 +873,7 @@ body{padding-bottom:150px}
 
 </head>
 <body>
-<header><div class="brand"><span class="brand-mark" aria-hidden="true">✉</span>Porządek w mailach</div><button id="clear-cache" class="secondary">Wyczyść lokalne dane</button></header>
+<header><div class="brand"><span class="brand-mark" aria-hidden="true">✉</span>InboxRake</div><button id="clear-cache" class="secondary">Wyczyść lokalne dane</button></header>
 <main>
   <section class="heading">
     <div><h1>Przegląd poczty</h1><p id="source"></p></div>
