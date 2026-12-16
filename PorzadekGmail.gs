@@ -89,6 +89,14 @@ function readPage_(start, end, cursor, triage = false) {
     row => row.triage === triage && row.date >= start && row.date < end);
 }
 
+function messagePage_(options) {
+  // Apps Script can return null for an empty partial response. Keep a field
+  // even when there are no IDs or cursor, and let Gmail exceptions propagate.
+  return Gmail.Users.Messages.list('me', {
+    ...options, fields: options.fields + ',resultSizeEstimate'
+  }) ?? {};
+}
+
 function listMessages_(query, cursor, matches) {
   const options = {
     q: query,
@@ -96,7 +104,7 @@ function listMessages_(query, cursor, matches) {
     fields: 'messages(id),nextPageToken'
   };
   if (cursor) options.pageToken = cursor;
-  const result = Gmail.Users.Messages.list('me', options);
+  const result = messagePage_(options);
   const label = triageLabel_();
   const items = [];
   for (const message of result.messages || []) {
@@ -118,7 +126,7 @@ function listAttachmentIds(start, end, mb, triage, cursor) {
   return withBudget_(5, () => {
     const options = {q, maxResults:500, fields:'messages(id),nextPageToken'};
     if (cursor) options.pageToken = cursor;
-    const page = Gmail.Users.Messages.list('me', options);
+    const page = messagePage_(options);
     return {ids:(page.messages || []).map(message => message.id), next:page.nextPageToken || ''};
   });
 }
@@ -750,7 +758,7 @@ function scanSubscriptionPage(start, end, segment, cursor) {
       ' before:' + end / 1000 + category;
     const options = {q, maxResults:25, fields:'messages(id,threadId),nextPageToken'};
     if (cursor) options.pageToken = cursor;
-    const page = Gmail.Users.Messages.list('me', options);
+    const page = messagePage_(options);
     const references = page.messages || [];
     const properties = PropertiesService.getUserProperties();
     const items = [];
@@ -1590,7 +1598,11 @@ function refresh(manual = false) {
           db ? "" : "Pamięć lokalna jest niedostępna. Wyniki są dostępne w tej karcie.");
       });
     } catch (error) {
-      if (!clearing) status(error.message + " Spróbuj ponownie przed zmianą wiadomości.", true);
+      if (!clearing) {
+        refreshLabel();
+        status("Synchronizacja nie powiodła się. " + (error?.message || String(error)) +
+          " Zmiany poczty są zablokowane. Kliknij „" + $("refresh").textContent + "”, aby ponowić.", true);
+      }
     } finally {
       $("stop").hidden = true;
       setBusy(false);
