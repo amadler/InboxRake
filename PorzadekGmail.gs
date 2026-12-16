@@ -869,6 +869,19 @@ body{padding-bottom:150px}
 .catalog-actions{position:sticky;bottom:8px;background:#122737;color:#fff;box-shadow:0 4px 15px #10273633;border-radius:9px;padding:9px 12px}
 .catalog-actions strong{margin-right:auto}
 @media(max-width:540px){.catalog-item{align-items:flex-start;flex-direction:column}.subscriptions{padding:14px}}
+.sender-actions{display:flex;gap:6px;flex-wrap:wrap}
+.sender-actions button{min-height:34px;padding:6px 10px;font-size:13px}
+.sender-actions button{gap:4px}
+.sender-actions .remove-all{color:var(--red);border-color:#e4bec4}
+.sender-actions .remove-all:hover{background:#fff0f0}
+#queue-count{color:#bbf3ea}
+#confirm-title{overflow-wrap:anywhere;min-width:0}
+#sender-unsubscribe{margin:12px 0;overflow-wrap:anywhere}
+#sender-unsubscribe label{display:flex;align-items:center;gap:8px;margin:6px 0}
+#sender-unsubscribe input{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+#sender-plans{max-height:18dvh;overflow:auto;font-size:14px}
+#sender-plans p{margin:4px 0;white-space:pre-wrap}
+@media(max-width:700px){.sender>summary{flex-wrap:wrap;gap:8px}.sender-actions{width:100%;flex-wrap:nowrap}.sender-actions button{flex:1;padding:6px;min-height:40px;white-space:normal}.history-suffix{display:none}}
 </style>
 
 </head>
@@ -967,6 +980,7 @@ body{padding-bottom:150px}
   </div>
   <div id="operation" class="operation" hidden>
     <span id="operation-spinner" class="spinner" aria-hidden="true"></span>
+    <span id="queue-count" hidden></span>
     <span id="operation-label" class="operation-label" role="status"></span>
     <button id="operation-cancel" type="button" class="secondary" hidden>Zatrzymaj pobieranie</button>
     <button id="operation-dismiss" type="button" class="secondary" hidden>Zamknij</button>
@@ -976,6 +990,10 @@ body{padding-bottom:150px}
   <div class="dialog-title"><h2 id="confirm-title"></h2><button class="icon secondary" data-close="confirm" aria-label="Zamknij">×</button></div>
   <p id="confirm-summary"></p>
   <p id="confirm-effect"></p>
+  <div id="sender-unsubscribe" hidden>
+    <label><input id="also-unsubscribe" type="checkbox"> Spróbuj wypisać mnie z list nadawcy</label>
+    <div id="sender-plans"></div>
+  </div>
   <div id="protected-warning" hidden>
     <strong>Chronione wiadomości: <span id="protected-count"></span></strong>
     <label for="protected-confirm">Aby potwierdzić, wpisz <code id="protected-word">delete</code>.</label>
@@ -1085,6 +1103,12 @@ let rows = [], activePeriod = null, incomplete = false, busy = false;
 let customDates = recentDates("month");
 let pending = null;
 const selected = new Set();
+// One FIFO per tab. Only confirmed snapshots own message IDs.
+const mailQueue = [];
+const reserved = new Set();
+const senderLookups = new Map();
+const locked = row => reserved.has(row.id) || senderLookups.get(row.email) === "all";
+
 const openSenders = new Set();
 const openGroups = new Set();
 const localeDate = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "short", timeZone: "Europe/Warsaw" });
@@ -1121,19 +1145,26 @@ function status(message, error = false, id = "status") {
 
 function setBusy(value) {
   busy = value;
-  $("refresh").disabled = value;
-  $("attachment-size").disabled = value;
-  $("inbox").inert = value && $("stop").hidden;
-  $("period").disabled = value;
-  $("date-from").disabled = value || $("period").value !== "custom";
-  $("date-to").disabled = value || $("period").value !== "custom";
-  $("apply-period").disabled = value;
+  updateControls();
+}
+
+function updateControls() {
+  const hold = busy || mailQueue.length > 0;
+  $("refresh").disabled = hold;
+  $("attachment-size").disabled = hold;
+  $("category").querySelector('[value="triage"]').disabled = mailQueue.length > 0;
+  $("view-subscriptions").disabled = mailQueue.length > 0;
+  $("inbox").inert = busy && $("stop").hidden;
+  $("period").disabled = hold;
+  $("date-from").disabled = hold || $("period").value !== "custom";
+  $("date-to").disabled = hold || $("period").value !== "custom";
+  $("apply-period").disabled = hold;
   confirmState();
   updateSelection();
-  $("show-changes").disabled = value;
+  $("show-changes").disabled = hold;
   renderSource();
-  $("clear-cache").disabled = clearing || (value && $("stop").hidden);
-  $("inbox").setAttribute("aria-busy", String(value));
+  $("clear-cache").disabled = clearing || (hold && $("stop").hidden);
+  $("inbox").setAttribute("aria-busy", String(busy));
   updateCatalogControls();
 }
 
@@ -1260,14 +1291,54 @@ function viewRows() {
   return [...combined.values()];
 }
 
-async function loadSenderHistory(sender) {
+function queueMail(task) {
+  if (busy || stale || !activePeriod) return;
+  if (task.email) {
+    if (senderLookups.has(task.email)) return;
+    senderLookups.set(task.email, task.kind);
+  }
+  for (const row of task.items || []) {
+    reserved.add(row.id);
+    selected.delete(row.id);
+  }
+  mailQueue.push(task);
+  updateQueue();
+  if (mailQueue.length === 1) drainMailQueue();
+}
+
+function updateQueue() {
+  $("queue-count").hidden = mailQueue.length < 2;
+  $("queue-count").textContent = "W kolejce: " + (mailQueue.length - 1);
+  updateControls();
+}
+
+async function drainMailQueue() {
+  while (mailQueue.length) {
+    const task = mailQueue[0];
+    stopped = false;
+    try {
+      if (!stale) await task.run();
+    } catch (error) {
+      setOperation(error.message, {finished:true, error:true});
+    } finally {
+      if (task.email) senderLookups.delete(task.email);
+      for (const row of task.items || []) reserved.delete(row.id);
+      mailQueue.shift();
+      updateQueue();
+    }
+  }
+}
+
+function requestHistory(sender, all = false) {
+  queueMail({email:sender.email, kind:all ? "all" : "history",
+    run:() => loadSenderHistory(sender, all)});
+}
+
+async function loadSenderHistory(sender, all) {
   if (busy || stale) return;
-  const history = senderHistory.get(sender.email) ?? {items:new Map(), cursor:"", complete:false};
-  const panel = senderPanels().find(node => node.dataset.sender === sender.email);
-  const target = {email:sender.email, top:panel?.firstElementChild?.getBoundingClientRect().top ?? 8};
-  senderHistory.set(sender.email, history);
-  stopped = false;
-  setBusy(true);
+  // A destructive preview always starts a fresh, complete scan, independent of filters.
+  const history = (!all && senderHistory.get(sender.email)) || {items:new Map(), cursor:"", complete:false};
+  if (!all) senderHistory.set(sender.email, history);
   setOperation("Pobieram całą historię · " + sender.name, {cancel:true});
   try {
     do {
@@ -1287,14 +1358,24 @@ async function loadSenderHistory(sender) {
       history.complete = !result.next;
       setOperation("Pobrano " + history.items.size + " · " + sender.name, {cancel:true});
     } while (!history.complete && !stopped);
+    if (all) {
+      if (stopped || !history.complete || stale) {
+        setOperation("Przerwano pobieranie. Nic nie usunięto.", {finished:true});
+        return;
+      }
+      await previewSender(sender, [...history.items.values()]);
+      return;
+    }
     setOperation(history.complete ? "Wczytano historię · " + sender.name :
       "Wstrzymano historię · " + sender.name, {finished:true});
   } catch (error) {
     setOperation("Przerwano pobieranie. " + error.message, {finished:true, error:true});
   } finally {
-    setBusy(false);
-    render();
-    focusSender(target);
+    if (!all) {
+      const viewport = captureSenderPosition();
+      render();
+      restoreSenderPosition(viewport);
+    }
   }
 }
 
@@ -1531,7 +1612,7 @@ async function prepareCache() {
 }
 
 function refresh(manual = false) {
-  if (busy || clearing) return;
+  if (busy || clearing || mailQueue.length) return;
   const period = getPeriod();
   $("stop").hidden = false;
   setBusy(true);
@@ -1645,7 +1726,7 @@ function resetView() {
 }
 
 async function clearLocalData() {
-  if (clearing || (busy && $("stop").hidden)) return;
+  if (mailQueue.length || clearing || (busy && $("stop").hidden)) return;
   if (!confirm("Usunąć lokalną kopię metadanych z tego profilu przeglądarki?")) return;
   clearing = true;
   stopped = true;
@@ -1765,6 +1846,7 @@ function messageList(group, key, canWrite) {
         const checkbox = element("input");
         checkbox.type = "checkbox";
         checkbox.dataset.message = row.id;
+        checkbox.disabled = locked(row);
         checkbox.checked = selected.has(row.id);
         checkbox.setAttribute("aria-label", "Zaznacz: " + row.subject);
         checkbox.addEventListener("change", () => {
@@ -1801,9 +1883,9 @@ function typeSection(sender, group, canWrite) {
     const checkbox = element("input");
     checkbox.type = "checkbox";
     checkbox.dataset.group = "";
-    section.selectionIds = group.items.map(row => row.id);
+    section.selectionRows = group.items;
     checkbox.addEventListener("change", () => {
-      for (const id of section.selectionIds) {
+      for (const {id} of section.selectionRows) {
         if (checkbox.checked) selected.add(id);
         else selected.delete(id);
       }
@@ -1814,8 +1896,9 @@ function typeSection(sender, group, canWrite) {
   }
   const actions = element("div", "", "actions");
   if (group.kind !== "protected" && canWrite) {
-    if (group.kind !== "triage") actions.append(mutationButton("Do Triage", () => propose("triage", group, sender)));
-    actions.append(mutationButton("Do kosza", () => propose("trash", group, sender)));
+    const blocked = () => group.items.some(locked);
+    if (group.kind !== "triage") actions.append(mutationButton("Do Triage", () => propose("triage", group, sender), blocked));
+    actions.append(mutationButton("Do kosza", () => propose("trash", group, sender), blocked));
   }
   if (group.items.some((row) => row.newsletter)) {
     const sample = group.items.find((row) => row.newsletter);
@@ -1833,14 +1916,15 @@ function renderSource() {
     (saved.updatedAt && activePeriod ? " · synchronizacja " + new Date(saved.updatedAt).toLocaleString("pl-PL", {timeZone:"Europe/Warsaw"}) : "");
   $("source").title = $("source").textContent;
   for (const control of $("groups").querySelectorAll("[data-mutation]")) {
-    control.disabled = busy || stale;
+    control.disabled = busy || stale || control.blocked();
   }
 }
 
-function mutationButton(text, handler) {
+function mutationButton(text, handler, blocked = () => false) {
   const control = button(text, handler);
   control.dataset.mutation = "";
-  control.disabled = busy || stale;
+  control.blocked = blocked;
+  control.disabled = busy || stale || blocked();
   return control;
 }
 
@@ -1929,12 +2013,23 @@ function render() {
     if (sender.email.includes("@")) {
       const tools = element("div", "", "sender-history");
       const history = senderHistory.get(sender.email);
-      if (!history?.complete) tools.append(mutationButton(history ? "Wznów historię nadawcy" : "Pobierz całą historię nadawcy", () => loadSenderHistory(sender)));
-      if (history?.complete) {
-      const count = sender.items.length;
-      tools.append(element("span", "Cała historia · " + count + " w widoku", "meta"));
-    }
-      if (history) tools.append(button("Tylko wybrany okres", () => hideSenderHistory(sender.email)));
+      const actions = element("span", "", "sender-actions");
+      const loading = () => senderLookups.has(sender.email);
+      if (!history?.complete) {
+        const load = mutationButton(history ? "Wznów historię" : "Pobierz całą historię", () => requestHistory(sender), loading);
+        load.setAttribute("aria-label", load.textContent + " nadawcy");
+        load.append(element("span", "nadawcy", "history-suffix"));
+        actions.append(load);
+      } else {
+        tools.append(element("span", "Cała historia · " + sender.items.length + " w widoku", "meta"));
+      }
+      if (history) actions.append(mutationButton("Tylko wybrany okres", () => hideSenderHistory(sender.email), loading));
+      const remove = mutationButton("Usuń wszystko", () => requestHistory(sender, true),
+        () => loading() || mailQueue.some(task => task.senders?.has(sender.email)));
+      remove.classList.add("remove-all");
+      actions.append(remove);
+      actions.addEventListener("click", event => event.preventDefault());
+      summary.append(actions);
       tools.append(link("Wszystkie od nadawcy w Gmailu", gmailSearch(baseQuery + " from:" + sender.email, account)));
       types.append(tools);
     }
@@ -1948,22 +2043,25 @@ function updateSelection() {
   const items = viewRows().filter(row => selected.has(row.id));
   const senders = new Set(items.map(row => row.email)).size;
   $("selection-count").textContent = "Zaznaczono: " + items.length + " · nadawcy: " + senders;
-  $("bulk-trash").disabled = busy || stale || !items.length;
-  $("bulk-triage").disabled = busy || stale || !items.some(row => !row.triage);
+  const blocked = busy || stale || items.some(locked);
+  $("bulk-trash").disabled = blocked || !items.length;
+  $("bulk-triage").disabled = blocked || !items.some(row => !row.triage);
   $("clear-selection").disabled = busy || !items.length;
   $("bulk-selection").hidden = !items.length;
   $("bulk-bar").hidden = dashboardView !== "mail" || (!items.length && $("operation").hidden);
   // Keep loaded message and group controls in sync without rebuilding the list.
-  for (const control of $("groups").querySelectorAll("input[data-message]")) {
-    control.checked = selected.has(control.dataset.message);
-  }
   for (const section of $("groups").querySelectorAll(".type")) {
     const control = section.querySelector("input[data-group]");
     if (!control) continue;
-    const ids = section.selectionIds;
-    const count = ids.filter(id => selected.has(id)).length;
-    control.checked = count === ids.length;
-    control.indeterminate = count > 0 && count < ids.length;
+    const group = section.selectionRows;
+    control.disabled = group.some(locked);
+    const count = group.filter(row => selected.has(row.id)).length;
+    control.checked = count === group.length;
+    control.indeterminate = count > 0 && count < group.length;
+    for (const box of section.querySelectorAll("input[data-message]")) {
+      box.checked = selected.has(box.dataset.message);
+      box.disabled = reserved.has(box.dataset.message) || senderLookups.get(group[0].email) === "all";
+    }
   }
 }
 
@@ -1974,7 +2072,7 @@ function setOperation(message, {finished = false, error = false, cancel = false}
   $("operation").classList.toggle("operation-error", error);
   $("operation-cancel").hidden = !cancel;
   $("operation-dismiss").hidden = !finished;
-  updateSelection();
+  $("bulk-bar").hidden = dashboardView !== "mail" || ($("bulk-selection").hidden && !message);
 }
 
 let dashboardView = "mail";
@@ -2215,11 +2313,81 @@ function renderUnsubscribePlan() {
   $("unsubscribe-close").disabled = sendingUnsubscribe;
 }
 
+async function buildUnsubscribePlan(items, report) {
+  const groups = new Map();
+  const plan = [];
+  for (let offset = 0; offset < items.length && !stopped; offset += 25) {
+    const batch = items.slice(offset, offset + 25);
+    let result;
+    try {
+      result = await fetchPage(() => rpc(run => run.unsubscribeCandidates(batch.map(row => row.id))), offset, report);
+    } catch (error) {
+      result = {candidates:batch.map(row => ({id:row.id,error:error.message}))};
+    }
+    if (!result || stopped) return;
+    const candidates = new Map(result.candidates.map(item => [item.id,item]));
+    for (const row of batch) {
+      const candidate = candidates.get(row.id) || {};
+      if (candidate.sender && candidate.sender !== row.email) continue;
+      const key = candidate.key || "manual:" + row.email;
+      const options = groups.get(key) || [];
+      options.push({...candidate,row,name:candidate.name || row.name,sender:candidate.sender || row.email});
+      options.sort((a,b) => (b.preference || 0) - (a.preference || 0) || b.row.date - a.row.date);
+      groups.set(key, options.slice(0, 3));
+    }
+    report("Sprawdzono wiadomości: " + Math.min(offset + 25, items.length) + " / " + items.length);
+  }
+  const representatives = [...groups.values()].map(([item, ...alternatives]) => ({...item, alternatives}));
+  const withoutId = new Map();
+  for (const item of representatives) {
+    if (!item.listId && item.preference) withoutId.set(item.sender, (withoutId.get(item.sender) || 0) + 1);
+  }
+  for (const [index,item] of representatives.entries()) {
+    if (stopped) return;
+    let prepared = {method:"manual"};
+    let detail = item.error || "";
+    report("Sprawdzam listę " + (index + 1) + " / " + representatives.length);
+    if (item.previous) {
+      prepared = {...item.previous, result:item.previous.status};
+      detail = item.previous.detail;
+    } else if (!item.listId && item.preference && withoutId.get(item.sender) > 1) {
+      detail = "Nadawca używa różnych adresów wypisania i nie podaje identyfikatora listy.";
+    } else if (item.token && item.preference) {
+      for (const candidate of [item, ...item.alternatives]) {
+        if (!candidate.token || !candidate.preference || stopped) continue;
+        if (prepared.method === "mailto" && candidate.preference < 2) break;
+        try {
+          const checked = await fetchPage(() => rpc(run => run.prepareUnsubscribe(candidate.token)), index, report);
+          if (checked?.method === "previous") {
+            prepared = {...checked, result:checked.status};
+            detail = checked.detail;
+            break;
+          }
+          if (checked?.method === "one-click") {
+            prepared = checked;
+            detail = "";
+            break;
+          }
+          if (checked?.method === "mailto" && prepared.method === "manual") {
+            prepared = checked;
+            detail = "";
+          }
+        } catch (error) {
+          if (prepared.method === "manual") detail = error.message;
+        }
+      }
+    }
+    if (!stopped) {
+      plan.push({...item,...prepared,detail});
+    }
+  }
+  return plan;
+}
+
 async function previewSubscriptions() {
   if (busy || dashboardView !== "subscriptions" || checkingSubscriptions || sendingUnsubscribe) return;
   const items = catalogPreviewItems();
   if (!items.length) return;
-  const groups = new Map();
   unsubscribePlan = [];
   checkingSubscriptions = true;
   setBusy(true);
@@ -2228,74 +2396,9 @@ async function previewSubscriptions() {
   $("unsubscribe-progress").textContent = "Sprawdzam nagłówki zaznaczonych wiadomości…";
   renderUnsubscribePlan();
   try {
-    for (let offset = 0; offset < items.length && !stopped; offset += 25) {
-      const batch = items.slice(offset, offset + 25);
-      const report = text => { $("unsubscribe-progress").textContent = text; };
-      let result;
-      try {
-        result = await fetchPage(() => rpc(run => run.unsubscribeCandidates(batch.map(row => row.id))), offset, report);
-      } catch (error) {
-        result = {candidates:batch.map(row => ({id:row.id,error:error.message}))};
-      }
-      if (!result || stopped) return;
-      const candidates = new Map(result.candidates.map(item => [item.id,item]));
-      for (const row of batch) {
-        const candidate = candidates.get(row.id) || {};
-        const key = candidate.key || "manual:" + row.email;
-        const options = groups.get(key) || [];
-        options.push({...candidate,row,name:candidate.name || row.name,sender:candidate.sender || row.email});
-        options.sort((a,b) => (b.preference || 0) - (a.preference || 0));
-        groups.set(key, options.slice(0, 3));
-      }
-      report("Sprawdzono wiadomości: " + Math.min(offset + 25, items.length) + " / " + items.length);
-    }
-    const representatives = [...groups.values()].map(([item, ...alternatives]) => ({...item, alternatives}));
-    const withoutId = new Map();
-    for (const item of representatives) {
-      if (!item.listId && item.preference) withoutId.set(item.sender, (withoutId.get(item.sender) || 0) + 1);
-    }
-    for (const [index,item] of representatives.entries()) {
-      if (stopped) return;
-      let prepared = {method:"manual"};
-      let detail = item.error || "";
-      const report = text => { $("unsubscribe-progress").textContent = text; };
-      report("Sprawdzam listę " + (index + 1) + " / " + representatives.length);
-      if (item.previous) {
-        prepared = {...item.previous, result:item.previous.status};
-        detail = item.previous.detail;
-      } else if (!item.listId && item.preference && withoutId.get(item.sender) > 1) {
-        detail = "Nadawca używa różnych adresów wypisania i nie podaje identyfikatora listy.";
-      } else if (item.token && item.preference) {
-        for (const candidate of [item, ...item.alternatives]) {
-          if (!candidate.token || !candidate.preference || stopped) continue;
-          if (prepared.method === "mailto" && candidate.preference < 2) break;
-          try {
-            const checked = await fetchPage(() => rpc(run => run.prepareUnsubscribe(candidate.token)), index, report);
-            if (checked?.method === "previous") {
-              prepared = {...checked, result:checked.status};
-              detail = checked.detail;
-              break;
-            }
-            if (checked?.method === "one-click") {
-              prepared = checked;
-              detail = "";
-              break;
-            }
-            if (checked?.method === "mailto" && prepared.method === "manual") {
-              prepared = checked;
-              detail = "";
-            }
-          } catch (error) {
-            if (prepared.method === "manual") detail = error.message;
-          }
-        }
-      }
-      if (!stopped) {
-        const entry = {...item,...prepared,detail};
-        unsubscribePlan.push(entry);
-        saveCatalogResult(entry);
-      }
-    }
+    const report = text => { $("unsubscribe-progress").textContent = text; };
+    unsubscribePlan = await buildUnsubscribePlan(items, report) || [];
+    unsubscribePlan.forEach(saveCatalogResult);
     if (!stopped) $("unsubscribe-progress").textContent = "";
   } finally {
     checkingSubscriptions = false;
@@ -2303,6 +2406,19 @@ async function previewSubscriptions() {
     renderCatalog();
     renderUnsubscribePlan();
   }
+}
+
+async function sendUnsubscribe(item, report) {
+  let result = await rpc(run => run.executeUnsubscribe(item.job));
+  // The server returns a wait only before consuming the job.
+  while (result.wait) {
+    await waitForBudget(result.wait, "Przerwa dla Gmaila", false, report);
+    result = await rpc(run => run.executeUnsubscribe(item.job));
+  }
+  item.result = result.status;
+  item.detail = result.detail || "";
+  if (result.duplicate) item.method = "previous";
+  item.attemptedAt = result.attemptedAt;
 }
 
 async function applySubscriptions() {
@@ -2317,16 +2433,7 @@ async function applySubscriptions() {
       const report = text => { $("unsubscribe-progress").textContent = text; };
       report("Wysyłam żądania: " + index + " / " + jobs.length);
       try {
-        let result = await rpc(run => run.executeUnsubscribe(item.job));
-        // The server returns a wait only before consuming the job.
-        while (result.wait) {
-          await waitForBudget(result.wait, "Przerwa dla Gmaila", false, report);
-          result = await rpc(run => run.executeUnsubscribe(item.job));
-        }
-        item.result = result.status;
-        item.detail = result.detail || "";
-        if (result.duplicate) item.method = "previous";
-        item.attemptedAt = result.attemptedAt;
+        await sendUnsubscribe(item, report);
       } catch (error) {
         item.result = "error";
         item.detail = error.message || "Brak potwierdzenia wykonania.";
@@ -2345,8 +2452,69 @@ async function applySubscriptions() {
   }
 }
 
+async function previewSender(sender, items) {
+  if (!items.length) {
+    setOperation("Brak wiadomości od tego nadawcy.", {finished:true});
+    return;
+  }
+  const lists = items.filter(row => row.newsletter);
+  const report = text => setOperation(text, {cancel:true});
+  const plan = await buildUnsubscribePlan(lists, report);
+  if (stopped || stale || !plan) {
+    setOperation("Przerwano pobieranie. Nic nie usunięto.", {finished:true});
+    return;
+  }
+  // Another action may have opened a preview while Gmail was responding.
+  const dialog = $("confirm");
+  if (dialog.open) await new Promise(resolve => dialog.addEventListener("close", resolve, {once:true}));
+  if (stopped || stale) return;
+  setOperation("");
+  showConfirmation("trash", items, {email:sender.email, plan, hasLists:lists.length > 0});
+}
+
+function showSenderPlans(full) {
+  const plans = $("sender-plans");
+  plans.replaceChildren();
+  $("sender-unsubscribe").hidden = !full?.hasLists;
+  const checkbox = $("also-unsubscribe");
+  checkbox.checked = Boolean(full?.plan.some(item => item.job));
+  checkbox.disabled = !checkbox.checked;
+  if (!full?.hasLists) return;
+  for (const item of full.plan) {
+    const destination = item.method === "mailto" ? "E-mail do " + item.destination :
+      item.job ? "HTTPS · " + item.destination : subscriptionText(item.method);
+    plans.append(element("p", item.name + " · " + destination));
+    if (item.method === "mailto") {
+      const details = element("details");
+      details.append(element("summary", "Pokaż treść maila"), element("p", item.subject + "\\n" + item.body));
+      plans.append(details);
+    }
+  }
+  if (checkbox.disabled) plans.append(element("p", "Brak nowych list do automatycznego wypisania."));
+  else plans.append(element("p", "Jeśli wypisanie się nie uda, wiadomości i tak trafią do Kosza."));
+}
+
+async function unsubscribeBeforeTrash(plan) {
+  let sent = 0;
+  let errors = 0;
+  for (const item of plan) {
+    if (!item.job || stale) continue;
+    try {
+      setOperation("Wypisuję z listy · " + item.name);
+      await sendUnsubscribe(item, setOperation);
+    } catch (error) {
+      item.result = "error";
+    }
+    saveCatalogResult(item);
+    if (item.result === "accepted" || item.result === "sent") sent++;
+    else errors++;
+  }
+  if (errors) status("Nie udało się potwierdzić wypisania z części list. Sprawdź subskrypcje w Gmailu.", true);
+  return " · wysłano próśb o wypisanie: " + sent + (errors ? " · nie potwierdzono: " + errors : "");
+}
+
 function confirmState() {
-  $("commit").disabled = busy || !pending ||
+  $("commit").disabled = busy || stale || !pending ||
     (pending.protectedCount > 0 && $("protected-confirm").value !== pending.requiredWord);
 }
 
@@ -2390,21 +2558,27 @@ function propose(action, group, sender) {
   const chosen = source.filter(row => selected.has(row.id));
   const candidates = group && !chosen.length ? source : chosen;
   const items = candidates.filter(row => action === "trash" || !row.triage);
-  if (!items.length) return;
+  if (!items.length || items.some(locked)) return;
+  showConfirmation(action, items, null, group ? {group:group.name, sender:sender.email} : null);
+  if (items.length < candidates.length) {
+    $("confirm-effect").textContent += " Już w Triage: " + (candidates.length - items.length) + ".";
+  }
+}
+
+function showConfirmation(action, items, full, singleGroup = null) {
+  showSenderPlans(full);
   const protectedCount = items.filter(row => classify(row)[1] === "protected").length;
   const requiredWord = action === "trash" ? "delete" : "triage";
-  pending = {action, items, protectedCount, requiredWord, singleGroup:group ? {group:group.name, sender:sender.email} : null};
+  pending = {action, items, protectedCount, requiredWord, singleGroup, full};
   const name = action === "trash" ? "Przenieś do kosza" : "Przenieś do Triage";
-  $("confirm-title").textContent = name;
+  $("confirm-title").textContent = full ? "Usuń wszystko od " + full.email : name;
   const count = confirmationList(items);
   $("confirm-summary").textContent = "Wiadomości: " + items.length + " · Nadawcy: " + count +
     " · Szacunkowy rozmiar: " + formatSize(items.reduce((sum, row) => sum + row.bytes, 0));
   $("confirm-effect").textContent = action === "trash"
     ? "Wiadomości trafią do Kosza w Gmailu."
     : "Wiadomości dostaną etykietę Triage i znikną z Odebranych.";
-  if (items.length < candidates.length) {
-    $("confirm-effect").textContent += " Już w Triage: " + (candidates.length - items.length) + ".";
-  }
+  if (full) $("confirm-effect").textContent = "Cała historia trafi do Kosza, w tym Triage i chronione wiadomości. Daty i filtry nie ograniczają tej akcji.";
   $("protected-warning").hidden = !protectedCount;
   $("protected-count").textContent = String(protectedCount);
   $("protected-word").textContent = requiredWord;
@@ -2416,19 +2590,33 @@ function propose(action, group, sender) {
   if (protectedCount) $("protected-confirm").focus();
 }
 
-async function apply() {
+function apply() {
   if (busy || stale || !pending) return;
-  const {action, items, protectedCount, requiredWord, singleGroup} = pending;
+  const {items, protectedCount, requiredWord, full} = pending;
   const phrase = $("protected-confirm").value;
   if (protectedCount && phrase !== requiredWord) return;
+  const task = pending;
+  // Do not move focus back to this sender if the user has continued browsing.
+  task.interaction = interaction;
+  const plan = full && $("also-unsubscribe").checked ? full.plan : [];
+  pending = null;
+  $("confirm").close();
+  queueMail({items, senders:new Set(items.map(row => row.email)),
+    run:() => applySelection(task, phrase, plan)});
+}
+
+let interaction = 0;
+for (const event of ["pointerdown", "keydown", "wheel", "touchmove"]) {
+  window.addEventListener(event, () => { interaction++; }, {passive:true});
+}
+
+async function applySelection({action, items, singleGroup, interaction:started}, phrase, plan) {
   const before = senderPanels();
   const previousOrder = before.map(node => node.dataset.sender);
   const anchor = singleGroup ? before.find(node => node.dataset.sender === singleGroup.sender) :
     before.find(node => node.getBoundingClientRect().bottom > 0);
   const top = anchor?.firstElementChild?.getBoundingClientRect().top ?? 8;
-  pending = null;
-  $("confirm").close();
-  setBusy(true);
+  let unsubscribeResult = "";
   let changedCount = 0;
   let skipped = 0;
   let evictedCount = 0;
@@ -2437,7 +2625,9 @@ async function apply() {
   const progress = message => setOperation(message + " · " + (changedCount + skipped) + " / " + items.length);
   progress(verb);
   try {
+    if (plan.length) unsubscribeResult = await unsubscribeBeforeTrash(plan);
     for (let offset = 0; offset < items.length; offset += 40) {
+      if (stale) throw new Error("Widok poczty jest nieaktualny.");
       const batch = items.slice(offset, offset + 40);
       const entries = batch.map(row => {
         const [group, kind] = classify(row);
@@ -2448,6 +2638,7 @@ async function apply() {
       // A wait response precedes mutations. Failed writes are never replayed automatically.
       while (result.wait) {
         await waitForBudget(result.wait, "Przerwa dla Gmaila", false, progress);
+        if (stale) throw new Error("Widok poczty jest nieaktualny.");
         result = await sendBatch();
       }
       changedCount += result.changed.length;
@@ -2484,16 +2675,17 @@ async function apply() {
     stale = true;
     failed = error.message;
   }
-  const target = evictedCount && singleGroup ? continueReview(previousOrder, singleGroup.sender, singleGroup.group, top) : null;
+  const target = !failed && evictedCount && singleGroup && !pending && !selected.size && mailQueue.length === 1 &&
+    interaction === started ? continueReview(previousOrder, singleGroup.sender, singleGroup.group, top) : null;
   const viewport = captureSenderPosition();
-  setBusy(false);
   render();
   if (target) focusSender(target);
   else restoreSenderPosition(viewport);
   const resultLabel = action === "trash" ? "Do kosza: " : "Do Triage: ";
   setOperation(resultLabel + changedCount + " z " + items.length +
     (skipped ? " · pominięto: " + skipped : "") +
-    (failed ? " · Przerwano. Odśwież przed ponowieniem. " + failed : ""), {finished:true, error:Boolean(failed)});
+    unsubscribeResult + (failed ? " · Przerwano. Odśwież przed ponowieniem. " + failed +
+      (mailQueue.length > 1 ? " Anulowano pozostałe zadania." : "") : ""), {finished:true, error:Boolean(failed)});
 }
 
 function captureSenderPosition() {
@@ -2579,7 +2771,7 @@ $("bulk-triage").addEventListener("click", () => propose("triage"));
 $("clear-selection").addEventListener("click", () => { selected.clear(); updateSelection(); });
 $("operation-cancel").addEventListener("click", () => { stopped = true; setOperation("Kończę bieżącą partię…"); });
 $("operation-dismiss").addEventListener("click", () => setOperation(""));
-$("confirm").addEventListener("close", () => { pending = null; });
+$("confirm").addEventListener("close", () => { if (!$("confirm").open) pending = null; });
 for (const id of ["filter", "sort"]) $(id).addEventListener(id === "filter" ? "input" : "change", render);
 $("category").addEventListener("change", () => {
   render();
