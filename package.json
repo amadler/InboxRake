@@ -6,6 +6,7 @@
   "scripts": {
     "test": "npm run test:server && npm run test:ui",
     "test:server": "node --test",
+    "test:smoke": "playwright test --grep @smoke",
     "test:ui": "playwright test"
   },
   "dependencies": {"@google/clasp": "3.4.1"},

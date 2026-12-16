@@ -1,7 +1,8 @@
 const { test, expect } = require('@playwright/test');
 const { mailbox, message } = require('../gas.cjs');
+const { openDashboard } = require('./openDashboard.cjs');
 
-test('SYN-05 @smoke Pusta ostatnia strona Gmaila nie blokuje akcji po starcie', async ({ page }) => {
+test('SYN-05 Pusta ostatnia strona Gmaila nie blokuje akcji po starcie', async ({ page }) => {
   const { app, users, writes } = mailbox([message('a')]);
   const pages = [];
   users.Messages.list = (_, options) => {
@@ -37,36 +38,6 @@ test('SYN-06 Błąd Gmaila przy starcie wyjaśnia blokadę i pozwala ponowić od
   await expect(status).toBeHidden();
   expect(writes).toEqual([]);
 });
-
-async function openDashboard(page, app) {
-  const url = 'https://inboxrake.test/';
-  const html = app.page_('user@example.org');
-  await page.route('**/*', route => route.request().url() === url
-    ? route.fulfill({ contentType: 'text/html', body: html })
-    : route.abort());
-  // Run the real server handlers. Only replace the Google transport.
-  await page.exposeFunction('invokeGas', (method, args) => {
-    if (!['mailboxInfo', 'readPage', 'readTriagePage', 'changeHistory', 'readChanged', 'changeSelection'].includes(method)) {
-      throw new Error('Unexpected RPC: ' + method);
-    }
-    return structuredClone(app[method](...args));
-  });
-  await page.addInitScript(() => {
-    window.google = { script: { run: {
-      withSuccessHandler(success) {
-        return {
-          withFailureHandler(failure) {
-            return new Proxy({}, {
-              get: (_, method) => (...args) => window.invokeGas(method, args).then(success, failure),
-            });
-          },
-        };
-      },
-    } } };
-  });
-  await page.goto(url);
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
-}
 
 test('protected trash needs confirmation and persists after reload', async ({ page }) => {
   const { app, writes, users } = mailbox([message('a', { subject: 'Faktura' })]);
