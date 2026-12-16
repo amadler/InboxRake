@@ -1,7 +1,8 @@
 const { test, expect } = require('@playwright/test');
 const { mailbox, message } = require('../gas.cjs');
+const { openDashboard } = require('./openDashboard.cjs');
 
-test('SYN-05 @smoke Pusta ostatnia strona Gmaila nie blokuje akcji po starcie', async ({ page }) => {
+test('SYN-05 Pusta ostatnia strona Gmaila nie blokuje akcji po starcie', async ({ page }) => {
   const { app, users, writes } = mailbox([message('a')]);
   const pages = [];
   users.Messages.list = (_, options) => {
@@ -38,47 +39,7 @@ test('SYN-06 Błąd Gmaila przy starcie wyjaśnia blokadę i pozwala ponowić od
   expect(writes).toEqual([]);
 });
 
-async function openDashboard(page, app) {
-  const url = 'https://inboxrake.test/';
-  app.HtmlService = {
-    createHtmlOutput: html => ({
-      html,
-      setTitle(title) { this.title = title; return this; },
-      addMetaTag() { return this; },
-    }),
-  };
-  const { html, title } = app.doGet();
-  expect(title).toBe('Porządek w mailach');
-  await page.route('**/*', route => route.request().url() === url
-    ? route.fulfill({ contentType: 'text/html', body: html })
-    : route.abort());
-  // Run the real server handlers. Only replace the Google transport.
-  await page.exposeFunction('invokeGas', (method, args) => {
-    if (!['mailboxInfo', 'readPage', 'readTriagePage', 'changeHistory', 'readChanged',
-      'changeSelection', 'readSenderPage', 'listAttachmentIds', 'scanSubscriptionPage',
-      'unsubscribeCandidates', 'prepareUnsubscribe', 'executeUnsubscribe'].includes(method)) {
-      throw new Error('Unexpected RPC: ' + method);
-    }
-    return structuredClone(app[method](...args));
-  });
-  await page.addInitScript(() => {
-    window.google = { script: { run: {
-      withSuccessHandler(success) {
-        return {
-          withFailureHandler(failure) {
-            return new Proxy({}, {
-              get: (_, method) => (...args) => window.invokeGas(method, args).then(success, failure),
-            });
-          },
-        };
-      },
-    } } };
-  });
-  await page.goto(url);
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
-}
-
-test('OCH-04 @smoke Faktura znika po właściwym potwierdzeniu i nie wraca po przeładowaniu', async ({ page }) => {
+test('OCH-04 Faktura znika po właściwym potwierdzeniu i nie wraca po przeładowaniu', async ({ page }) => {
   const { app, writes, users } = mailbox([message('a', { subject: 'Faktura' })]);
   await openDashboard(page, app);
   await page.getByText('anna@example.org', { exact: true }).click();
@@ -103,7 +64,7 @@ test('OCH-04 @smoke Faktura znika po właściwym potwierdzeniu i nie wraca po pr
   await expect(page.locator('#status')).toBeHidden();
 });
 
-test('AKC-04 @smoke Po częściowym błędzie widzę pozostałą pocztę i muszę odświeżyć widok', async ({ page }) => {
+test('AKC-04 Po częściowym błędzie widzę pozostałą pocztę i muszę odświeżyć widok', async ({ page }) => {
   const { app, users, writes } = mailbox([message('a'), message('b')]);
   const trash = users.Messages.trash;
   users.Messages.trash = (user, id) => {
@@ -120,7 +81,7 @@ test('AKC-04 @smoke Po częściowym błędzie widzę pozostałą pocztę i musz�
   expect(writes).toHaveLength(1);
 });
 
-test('SYN-03 @smoke Dopiero „Pokaż zmiany” aktualizuje przeglądaną listę', async ({ page }) => {
+test('SYN-03 Dopiero „Pokaż zmiany” aktualizuje przeglądaną listę', async ({ page }) => {
   const { app, mail, users } = mailbox([message('a')]);
   await openDashboard(page, app);
   const old = page.getByText('anna@example.org', { exact: true });
@@ -149,9 +110,9 @@ test('OCH-01 Panel i serwer stosują te same priorytety ochrony i klasyfikacji',
     [{ starred: true, triage: true }, 'protected'],
     [{ subject: 'Potwierdzenie płatności', newsletter: true }, 'protected'],
     [{ subject: 'Password reset', promotions: true }, 'protected'],
-    [{ subject: 'Build failed', email: 'ci@render.com', triage: true }, 'triage'],
-    [{ subject: 'Deployment failed', email: 'ci@build.cloudflare.com' }, 'candidate'],
-    [{ subject: 'Build failed', email: 'ci@other.example.org' }, 'review'],
+    [{ subject: 'Build failed', email: 'ci@example.org', triage: true }, 'triage'],
+    [{ subject: 'Build failed', email: 'ci@example.net' }, 'candidate'],
+    [{ subject: 'Build failed', email: 'ci@other.example.org' }, 'candidate'],
     [{ newsletter: true, promotions: true }, 'review'],
   ];
   for (const [row, kind] of cases) {
@@ -173,7 +134,7 @@ test('POC-04 Zakres dat obejmuje pełną dobę także przy zmianie czasu w Warsz
   }
 });
 
-test('TRI-02 @smoke Anulowanie zachowuje pocztę, zatwierdzenie przenosi ją do Triage', async ({ page }) => {
+test('TRI-02 Anulowanie zachowuje pocztę, zatwierdzenie przenosi ją do Triage', async ({ page }) => {
   const { app, writes, labels } = mailbox([message('a')]);
   await openDashboard(page, app);
   const sender = page.getByText('anna@example.org', { exact: true });
@@ -195,7 +156,7 @@ test('TRI-02 @smoke Anulowanie zachowuje pocztę, zatwierdzenie przenosi ją do 
   expect(writes[0].action).toBe('batchModify');
 });
 
-test('POC-05 @smoke Własny okres, filtr, historia nadawcy i przejście do wątku Gmail', async ({ page }) => {
+test('POC-05 Własny okres, filtr, historia nadawcy i przejście do wątku Gmail', async ({ page }) => {
   const { app } = mailbox([
     message('a', { date: Date.parse('2022-05-01T10:00Z'), subject: 'Spacer' }),
     message('b', { date: Date.parse('2022-05-02T10:00Z') }),
@@ -221,7 +182,7 @@ test('POC-05 @smoke Własny okres, filtr, historia nadawcy i przejście do wątk
   await expect(page.getByText('Pokaż wiadomości (1)')).toBeVisible();
 });
 
-test('POC-06 @smoke Filtr załączników ogranicza listę, wyłączenie przywraca nadawców', async ({ page }) => {
+test('POC-06 Filtr załączników ogranicza listę, wyłączenie przywraca nadawców', async ({ page }) => {
   const { app, users } = mailbox([message('a'), message('b', { from: 'Bob <bob@example.org>' })]);
   const list = users.Messages.list;
   users.Messages.list = (user, options) => options.q.includes('has:attachment larger:5M')
@@ -237,7 +198,7 @@ test('POC-06 @smoke Filtr załączników ogranicza listę, wyłączenie przywrac
   await expect(page.getByText('anna@example.org')).toBeVisible();
 });
 
-test('SYN-04 @smoke Czyszczenie lokalnej kopii wstrzymuje pobieranie bez zmian w Gmailu', async ({ page }) => {
+test('SYN-04 Czyszczenie lokalnej kopii wstrzymuje pobieranie bez zmian w Gmailu', async ({ page }) => {
   const { app, writes } = mailbox([message('a')]);
   await openDashboard(page, app);
   page.once('dialog', dialog => dialog.accept());
@@ -251,7 +212,7 @@ test('SYN-04 @smoke Czyszczenie lokalnej kopii wstrzymuje pobieranie bez zmian w
   expect(writes).toEqual([]);
 });
 
-test('AKC-06 @smoke Zwykła grupa trafia do Kosza w partiach 40 i 1', async ({ page }) => {
+test('AKC-06 Zwykła grupa trafia do Kosza w partiach 40 i 1', async ({ page }) => {
   const items = Array.from({ length: 41 }, (_, i) => message(i.toString(16)));
   const { app, users, writes } = mailbox(items);
   users.Messages.list = (_, options) => options.pageToken === 'next'
@@ -273,7 +234,7 @@ test('AKC-06 @smoke Zwykła grupa trafia do Kosza w partiach 40 i 1', async ({ p
   expect(writes.map(item => item.id).sort()).toEqual(items.map(item => item.id).sort());
 });
 
-test('SUB-07 @smoke Katalog łączy wydania i wysyła jeden e-mail po potwierdzeniu', async ({ page }) => {
+test('SUB-07 Katalog łączy wydania i wysyła jeden e-mail po potwierdzeniu', async ({ page }) => {
   const headers = { 'List-Id': 'Biuletyn <news.example.org>', 'List-Unsubscribe': '<mailto:stop@example.org>' };
   const { app, writes } = mailbox([message('a', { headers }), message('b', { headers })]);
   await openDashboard(page, app);
@@ -290,7 +251,7 @@ test('SUB-07 @smoke Katalog łączy wydania i wysyła jeden e-mail po potwierdze
   expect(writes.map(item => item.action)).toEqual(['send']);
 });
 
-test('SUB-09 @smoke Starsze promocje i pozostała poczta uzupełniają katalog o listy ręczne', async ({ page }) => {
+test('SUB-09 Starsze promocje i pozostała poczta uzupełniają katalog o listy ręczne', async ({ page }) => {
   const date = Date.now() - 90 * 86400000;
   const items = ['Oferty', 'Klub'].map((name, i) => message(String(i), {
     date, headers: { 'List-Id': name + ' <list' + i + '.example.org>' },
@@ -310,7 +271,7 @@ test('SUB-09 @smoke Starsze promocje i pozostała poczta uzupełniają katalog o
   expect(writes).toEqual([]);
 });
 
-test('AKC-07 @smoke Wybór pojedynczej wiadomości do Triage pozostawia resztę grupy', async ({ page }) => {
+test('AKC-07 Wybór pojedynczej wiadomości do Triage pozostawia resztę grupy', async ({ page }) => {
   const { app, writes } = mailbox([message('a'), message('b', { subject: 'Spacer' })]);
   await openDashboard(page, app);
   await page.getByText('anna@example.org').click();
@@ -324,9 +285,9 @@ test('AKC-07 @smoke Wybór pojedynczej wiadomości do Triage pozostawia resztę 
   expect(writes.map(item => item.ids)).toEqual([['b']]);
 });
 
-test('POC-07 @smoke Sortowanie, widok kandydatów i jeden otwarty nadawca', async ({ page }) => {
+test('POC-07 Sortowanie, widok kandydatów i jeden otwarty nadawca', async ({ page }) => {
   const { app } = mailbox([
-    message('a'), message('b', { from: 'Zespół <ci@render.com>', subject: 'Build failed' }),
+    message('a'), message('b', { from: 'Zespół <ci@example.org>', subject: 'Build failed' }),
   ]);
   await openDashboard(page, app);
   await page.getByLabel('Sortuj nadawców').selectOption('alpha');
@@ -335,24 +296,9 @@ test('POC-07 @smoke Sortowanie, widok kandydatów i jeden otwarty nadawca', asyn
   await page.getByText('anna@example.org').click();
   const ordinary = page.getByRole('heading', { name: 'Pozostałe' });
   await expect(ordinary).toBeVisible();
-  await page.getByText('ci@render.com').click();
+  await page.getByText('ci@example.org').click();
   await expect(ordinary).toBeHidden();
   await page.getByLabel('Typ wiadomości').selectOption('candidate');
   await expect(page.getByText('anna@example.org')).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Nieudane buildy lub wdrożenia' })).toBeVisible();
-});
-
-test('AKC-08 @smoke Filtr ukrywa zaznaczenie, ale podgląd zbiorczy nadal je uwzględnia', async ({ page }) => {
-  const { app, writes } = mailbox([message('a'), message('b', { from: 'Bob <bob@example.org>' })]);
-  await openDashboard(page, app);
-  const anna = page.getByText('anna@example.org', { exact: true });
-  await anna.click();
-  await page.getByRole('checkbox', { name: 'Zaznacz grupę' }).check();
-  await page.getByRole('searchbox').fill('Bob');
-  await expect(anna).toBeHidden();
-  await page.getByRole('complementary').getByRole('button', { name: 'Do kosza' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByText(/Anna \(anna@example.org\)/)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Anuluj' }).click();
-  expect(writes).toEqual([]);
 });

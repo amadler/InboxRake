@@ -209,10 +209,9 @@ function normalizeSender_(value) {
 function classify_(row) {
   if (row.starred || protectedSubject.test(row.subject)) return ["Chronione i oznaczone gwiazdką", "protected"];
   if (row.triage) return ["Triage", "triage"];
-  if (/(?:^|@|\.)render\.com$|(?:^|@|\.)cloudflare\.com$/i.test(row.email) && /\b(?:build|deploy(?:ment)?)\s+failed\b|\bfailed\s+(?:build|deploy(?:ment)?)\b/i.test(row.subject)) {
+  if (/\b(?:build|deploy(?:ment)?)\s+failed\b|\bfailed\s+(?:build|deploy(?:ment)?)\b/i.test(row.subject)) {
     return ["Nieudane buildy lub wdrożenia", "candidate"];
   }
-  if (row.email === "jobalerts-noreply@linkedin.com") return ["Alerty ofert pracy", "review"];
   if (/dependabot/i.test(row.subject)) return ["Alerty Dependabot", "review"];
   if (row.newsletter) return ["Wiadomości z listy mailingowej", "review"];
   if (row.promotions) return ["Promocje", "review"];
@@ -1052,10 +1051,9 @@ function normalizeSender(value) {
 function classify(row) {
   if (row.starred || protectedSubject.test(row.subject)) return ["Chronione i oznaczone gwiazdką", "protected"];
   if (row.triage) return ["Triage", "triage"];
-  if (/(?:^|@|\\.)render\\.com$|(?:^|@|\\.)cloudflare\\.com$/i.test(row.email) && /\\b(?:build|deploy(?:ment)?)\\s+failed\\b|\\bfailed\\s+(?:build|deploy(?:ment)?)\\b/i.test(row.subject)) {
+  if (/\\b(?:build|deploy(?:ment)?)\\s+failed\\b|\\bfailed\\s+(?:build|deploy(?:ment)?)\\b/i.test(row.subject)) {
     return ["Nieudane buildy lub wdrożenia", "candidate"];
   }
-  if (row.email === "jobalerts-noreply@linkedin.com") return ["Alerty ofert pracy", "review"];
   if (/dependabot/i.test(row.subject)) return ["Alerty Dependabot", "review"];
   if (row.newsletter) return ["Wiadomości z listy mailingowej", "review"];
   if (row.promotions) return ["Promocje", "review"];

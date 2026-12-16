@@ -5,11 +5,8 @@ const { mailbox, message } = require('./gas.cjs');
 const entry = (id, extra) => ({ id, sender: 'anna@example.org', group: 'Pozostałe', ...extra });
 const protectedGroup = 'Chronione i oznaczone gwiazdką';
 
-for (const [action, word, wrong, scenario] of [
-  ['trash', 'delete', 'triage', 'OCH-02 @smoke Kosz wymaga zgody i słowa delete dla chronionej poczty'],
-  ['triage', 'triage', 'delete', 'OCH-03 @smoke Triage wymaga zgody i słowa triage dla chronionej poczty'],
-]) {
-  test(scenario, () => {
+for (const [action, word, wrong] of [['trash', 'delete', 'triage'], ['triage', 'triage', 'delete']]) {
+  test(action + ' requires explicit opt-in and the matching word for protected mail', () => {
     const { app, writes, labels } = mailbox([
       message('a', { subject: 'Faktura za maj' }), message('b', { labels: ['STARRED'] }),
     ]);
@@ -26,7 +23,7 @@ for (const [action, word, wrong, scenario] of [
   });
 }
 
-test('AKC-01 @smoke Nieprawidłowa partia nie zmienia poczty', () => {
+test('invalid actions, identifiers and batch sizes are rejected before writes', () => {
   const { app, writes } = mailbox([message('a')]);
   for (const rows of [[], [null], [entry('a!')], Array(41).fill(entry('a'))]) {
     assert.throws(() => app.changeSelection('trash', rows), /Niepoprawna/);
@@ -35,7 +32,7 @@ test('AKC-01 @smoke Nieprawidłowa partia nie zmienia poczty', () => {
   assert.deepEqual(writes, []);
 });
 
-test('AKC-02 @smoke Kosz pomija duplikaty oraz nieaktualne i niedostępne pozycje', () => {
+test('trash rechecks sender, group, new protection, availability and duplicates', () => {
   const { app, writes } = mailbox([
     message('a'), message('b', { from: 'bob@example.org' }),
     message('c', { labels: ['CATEGORY_PROMOTIONS'] }), message('d', { subject: 'New login' }),
@@ -48,7 +45,7 @@ test('AKC-02 @smoke Kosz pomija duplikaty oraz nieaktualne i niedostępne pozycj
   assert.deepEqual(writes, [{ action: 'trash', user: 'me', id: 'a' }]);
 });
 
-test('TRI-01 Triage zachowuje pozostałe etykiety i pomija odłożone wiadomości', () => {
+test('triage creates one label, reuses it and removes only INBOX', () => {
   const { app, labels, writes, mail } = mailbox([
     message('a', { labels: ['INBOX', 'Work'] }), message('b'), message('c'),
   ]);
@@ -62,7 +59,7 @@ test('TRI-01 Triage zachowuje pozostałe etykiety i pomija odłożone wiadomośc
   assert.deepEqual(mail.get('a').labelIds, ['Work', 'Label_1']);
 });
 
-test('AKC-03 Błąd zatrzymuje partię i zachowuje wynik wykonanych zmian', () => {
+test('partial trash failure reports completed writes and stops without retries', () => {
   const { app, users, writes, lock } = mailbox(['a', 'b', 'c'].map(id => message(id)));
   const attempts = [];
   const trash = users.Messages.trash;
@@ -79,7 +76,7 @@ test('AKC-03 Błąd zatrzymuje partię i zachowuje wynik wykonanych zmian', () =
   assert.equal(lock.held, false);
 });
 
-test('AKC-05 @smoke Zajęta blokada lub wyczerpany budżet odracza zapis', () => {
+test('a busy lock or exhausted rolling budget postpones writes until capacity returns', () => {
   const { app, lock, writes } = mailbox([message('a')]);
   let now = 100000;
   app.Date = { now: () => now };

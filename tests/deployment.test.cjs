@@ -37,7 +37,7 @@ function installation(t) {
   return { root, run };
 }
 
-test('INS-01 @smoke Instalacja, ponowne otwarcie i aktualizacja zachowują prywatny adres', t => {
+test('INS-01 Instalacja, ponowne otwarcie i aktualizacja zachowują prywatny adres', t => {
   const { root, run } = installation(t);
   const calls = () => fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   run('deploy.cjs');
@@ -55,7 +55,7 @@ test('INS-01 @smoke Instalacja, ponowne otwarcie i aktualizacja zachowują prywa
   assert.deepEqual(manifest.webapp, { access: 'MYSELF', executeAs: 'USER_DEPLOYING' });
 });
 
-test('INS-02 @smoke Instalator odrzuca publiczny manifest przed połączeniem z Google', t => {
+test('INS-02 Instalator odrzuca publiczny manifest przed połączeniem z Google', t => {
   const { root, run } = installation(t);
   const file = join(root, 'appsscript.json');
   const manifest = JSON.parse(fs.readFileSync(file));
