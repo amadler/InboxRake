@@ -1,6 +1,43 @@
 const { test, expect } = require('@playwright/test');
 const { mailbox, message } = require('../gas.cjs');
 
+test('SYN-05 @smoke Pusta ostatnia strona Gmaila nie blokuje akcji po starcie', async ({ page }) => {
+  const { app, users, writes } = mailbox([message('a')]);
+  const pages = [];
+  users.Messages.list = (_, options) => {
+    pages.push(options.pageToken);
+    if (options.pageToken === 'last') return null;
+    return { messages: [{ id: 'a' }], nextPageToken: 'last' };
+  };
+  await openDashboard(page, app);
+  expect(pages).toEqual([undefined, 'last']);
+  await expect(page.locator('#status')).toBeHidden();
+  await page.getByText('anna@example.org', { exact: true }).click();
+  for (const name of ['Do kosza', 'Do Triage', 'Pobierz całą historię nadawcy']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
+  }
+  expect(writes).toEqual([]);
+});
+
+test('SYN-06 Błąd Gmaila przy starcie wyjaśnia blokadę i pozwala ponowić odczyt', async ({ page }) => {
+  const { app, users, writes } = mailbox([message('a')]);
+  await openDashboard(page, app);
+  const history = users.History.list;
+  users.History.list = () => { throw new Error('Błąd odczytu historii'); };
+  await page.reload();
+  const status = page.locator('#status');
+  await expect(status).toContainText('Błąd odczytu historii');
+  await expect(status).toContainText('Odśwież');
+  await page.getByText('anna@example.org', { exact: true }).click();
+  const trash = page.getByRole('button', { name: 'Do kosza', exact: true });
+  await expect(trash).toBeDisabled();
+  users.History.list = history;
+  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await expect(trash).toBeEnabled();
+  await expect(status).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
 async function openDashboard(page, app) {
   const url = 'https://inboxrake.test/';
   app.HtmlService = {
