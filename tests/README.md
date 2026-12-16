@@ -1,5 +1,18 @@
 # Testy regresyjne InboxRake
 
+## Cztery ścieżki smoke
+
+[Scenariusze w przeglądarce](ui/smoke.spec.cjs) korzystają z fikcyjnej skrzynki.
+
+- Kosz — wybieram wiadomości u dwóch nadawców, potwierdzam usunięcie i sprawdzam listę po przeładowaniu.
+- Triage — zmieniam sposób rozwijania nadawców, odkładam pocztę i odnajduję ją w Triage.
+- Subskrypcje — wybieram dwie listy, sprawdzam podgląd i wynik wypisania.
+- Synchronizacja — wyświetlam nową pocztę, czyszczę lokalne dane i pobieram pocztę ponownie.
+
+Uruchom `npm run test:smoke`. Dodaj `-- --headed`, żeby obserwować testy, lub `-- --ui`, żeby przejść je krok po kroku.
+
+## Pełna regresja
+
 Uruchom w katalogu głównym projektu na Node.js 20 lub nowszym.
 
 ```sh
