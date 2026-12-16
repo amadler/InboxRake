@@ -7,13 +7,13 @@ async function openDashboard(page, app) {
     ? route.fulfill({ contentType: 'text/html', body: html })
     : route.abort());
   // Run the real server handlers. Only replace the Google transport.
-  await page.exposeFunction('invokeGas', (method, args) => {
+  await page.exposeFunction('invokeGas', async (method, args) => {
     if (!['mailboxInfo', 'readPage', 'readTriagePage', 'changeHistory', 'readChanged', 'changeSelection',
       'readSenderPage', 'scanSubscriptionPage', 'unsubscribeCandidates', 'prepareUnsubscribe',
       'executeUnsubscribe'].includes(method)) {
       throw new Error('Unexpected RPC: ' + method);
     }
-    return structuredClone(app[method](...args));
+    return structuredClone(await app[method](...args));
   });
   await page.addInitScript(() => {
     window.google = { script: { run: {

@@ -67,7 +67,7 @@ async function confirmSelection(page, word) {
   await confirm.click();
   await expect(page.getByText(action + ': 6 z 6')).toBeVisible();
   await expect(sender(page, bob)).toBeHidden();
-  // Sprawdzamy pracę po zakończeniu operacji. Blokada w trakcie jest opisana w #11.
+  // Niezaznaczona wiadomość nadal ma być dostępna.
   await page.getByRole('searchbox').fill('Zostaw mnie');
   await expect(page.getByRole('link', { name: 'Zostaw mnie' })).toBeVisible();
   await button(panel(page, anna), action).click();
@@ -102,16 +102,17 @@ test('Triage — zmieniam tryb otwierania i odnajduję odłożoną pocztę', { t
   await openMail(page);
   const single = page.getByLabel('Jeden otwarty wątek');
   const history = email => button(panel(page, email), 'Pobierz całą historię nadawcy');
+  const gmail = email => panel(page, email).getByRole('link', { name: 'Wszystkie od nadawcy w Gmailu' });
   await single.check();
   await sender(page, anna).click();
-  await expect(history(anna)).toBeVisible();
+  await expect(gmail(anna)).toBeVisible();
   await sender(page, bob).click();
-  await expect(history(bob)).toBeVisible();
-  await expect(history(anna)).toBeHidden();
+  await expect(gmail(bob)).toBeVisible();
+  await expect(gmail(anna)).toBeHidden();
   await single.uncheck();
   await sender(page, anna).click();
-  await expect(history(anna)).toBeVisible();
-  await expect(history(bob)).toBeVisible();
+  await expect(gmail(anna)).toBeVisible();
+  await expect(gmail(bob)).toBeVisible();
   await history(anna).click();
   await button(panel(page, anna), 'Tylko wybrany okres').click();
   await expect(history(anna)).toBeVisible();
